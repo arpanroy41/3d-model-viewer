@@ -1,8 +1,10 @@
-import { Canvas } from '@react-three/fiber'
-import { OrbitControls, useGLTF, Environment, Html, useProgress, Sky, Cloud } from '@react-three/drei'
-import { Suspense } from 'react'
+import { Canvas, useThree } from '@react-three/fiber'
+import { useGLTF, Environment, Html, useProgress, ContactShadows } from '@react-three/drei'
+import { Suspense, useRef, useEffect, useCallback } from 'react'
+import * as THREE from 'three'
 import type { ModelConfig } from '../config/models.config'
 import { SUN_POSITIONS } from '../config/models.config'
+import BurjKhalifa from './BurjKhalifa'
 
 function Loader() {
   const { progress } = useProgress()
@@ -26,66 +28,95 @@ function Model({ url, scale = 1 }: { url: string; scale?: number }) {
   return <primitive object={scene} scale={scale} />
 }
 
-function Ground() {
-  return (
-    <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, -0.5, 0]} receiveShadow>
-      <planeGeometry args={[50, 50]} />
-      <meshStandardMaterial color="#4a7c59" roughness={1} />
-    </mesh>
-  )
+function DragOrbitCamera({ radius = 10, height = 5, target }: { radius?: number; height?: number; target?: [number, number, number] }) {
+  const { camera, gl } = useThree()
+  const angleRef = useRef(0)
+  const isDragging = useRef(false)
+  const lastX = useRef(0)
+  const lookAt = target ?? [0, 3, 0]
+
+  const updateCamera = useCallback(() => {
+    camera.position.x = Math.sin(angleRef.current) * radius
+    camera.position.z = Math.cos(angleRef.current) * radius
+    camera.position.y = height
+    camera.lookAt(lookAt[0], lookAt[1], lookAt[2])
+  }, [camera, radius, height, lookAt])
+
+  useEffect(() => {
+    updateCamera()
+  }, [updateCamera])
+
+  useEffect(() => {
+    const canvas = gl.domElement
+
+    const onPointerDown = (e: PointerEvent) => {
+      isDragging.current = true
+      lastX.current = e.clientX
+      canvas.style.cursor = 'grabbing'
+    }
+
+    const onPointerMove = (e: PointerEvent) => {
+      if (!isDragging.current) return
+      const deltaX = e.clientX - lastX.current
+      angleRef.current += deltaX * 0.005
+      lastX.current = e.clientX
+      updateCamera()
+    }
+
+    const onPointerUp = () => {
+      isDragging.current = false
+      canvas.style.cursor = 'grab'
+    }
+
+    const onTouchStart = (e: TouchEvent) => {
+      isDragging.current = true
+      lastX.current = e.touches[0].clientX
+    }
+
+    const onTouchMove = (e: TouchEvent) => {
+      if (!isDragging.current) return
+      const deltaX = e.touches[0].clientX - lastX.current
+      angleRef.current += deltaX * 0.005
+      lastX.current = e.touches[0].clientX
+      updateCamera()
+    }
+
+    const onTouchEnd = () => {
+      isDragging.current = false
+    }
+
+    canvas.style.cursor = 'grab'
+    canvas.addEventListener('pointerdown', onPointerDown)
+    canvas.addEventListener('pointermove', onPointerMove)
+    canvas.addEventListener('pointerup', onPointerUp)
+    canvas.addEventListener('pointerleave', onPointerUp)
+    canvas.addEventListener('touchstart', onTouchStart)
+    canvas.addEventListener('touchmove', onTouchMove)
+    canvas.addEventListener('touchend', onTouchEnd)
+
+    return () => {
+      canvas.removeEventListener('pointerdown', onPointerDown)
+      canvas.removeEventListener('pointermove', onPointerMove)
+      canvas.removeEventListener('pointerup', onPointerUp)
+      canvas.removeEventListener('pointerleave', onPointerUp)
+      canvas.removeEventListener('touchstart', onTouchStart)
+      canvas.removeEventListener('touchmove', onTouchMove)
+      canvas.removeEventListener('touchend', onTouchEnd)
+    }
+  }, [gl, updateCamera])
+
+  return null
 }
 
-function NatureScene({ config }: { config: ModelConfig }) {
+function SceneLighting({ config }: { config: ModelConfig }) {
   const sunKey = config.sunPosition ?? 'afternoon'
   const sun = SUN_POSITIONS[sunKey]
-  const sunPos = sun.position
-  const sunColor = sun.color
-  const useCustomEnv = !!config.customEnvironment
-  const showBg = config.showEnvironmentBackground ?? true
 
   return (
     <>
-      <directionalLight
-        position={sunPos}
-        intensity={config.sunIntensity ?? 1.5}
-        castShadow
-        shadow-mapSize={[2048, 2048]}
-        shadow-camera-far={50}
-        shadow-camera-left={-10}
-        shadow-camera-right={10}
-        shadow-camera-top={10}
-        shadow-camera-bottom={-10}
-        color={sunColor}
-      />
-
-      <ambientLight intensity={0.3} color="#87ceeb" />
-
-      <hemisphereLight args={['#87ceeb', '#4a7c59', 0.4]} />
-
-      {/* If custom HDR is set, use it as environment (and optionally as visible background) */}
-      {useCustomEnv ? (
-        <Environment files={config.customEnvironment!} background={showBg} />
-      ) : (
-        <>
-          <Sky
-            distance={450000}
-            sunPosition={sunPos}
-            turbidity={sunKey === 'noon' ? 4 : 8}
-            rayleigh={sunKey.includes('dawn') || sunKey.includes('dusk') ? 4 : 2}
-            mieCoefficient={0.005}
-            mieDirectionalG={0.8}
-          />
-
-          <Cloud position={[-8, 6, -10]} speed={0.2} opacity={0.6} segments={20} />
-          <Cloud position={[8, 7, -15]} speed={0.3} opacity={0.4} segments={15} />
-          <Cloud position={[0, 8, -20]} speed={0.15} opacity={0.5} segments={25} />
-
-          <Environment preset={config.environment ?? 'forest'} background={false} />
-        </>
-      )}
-
-      {/* Only show ground plane when using procedural sky (no custom HDR) */}
-      {!useCustomEnv && <Ground />}
+      <directionalLight position={sun.position} intensity={config.sunIntensity ?? 1.5} color={sun.color} />
+      <ambientLight intensity={0.4} color="#87ceeb" />
+      <hemisphereLight args={['#87ceeb', '#555555', 0.3]} />
     </>
   )
 }
@@ -104,23 +135,34 @@ export default function ModelViewer({ config }: ModelViewerProps) {
       background: config.backgroundColor ?? '#1a1a2e'
     }}>
       <Canvas
-        shadows
         camera={{
-          position: config.cameraPosition ?? [0, 2, 5],
+          position: [0, 5, 10],
           fov: 50
         }}
       >
         <Suspense fallback={<Loader />}>
-          <NatureScene config={config} />
-          <Model url={config.file} scale={config.scale} />
-          <OrbitControls
-            autoRotate={config.autoRotate ?? true}
-            autoRotateSpeed={config.rotationSpeed ?? 1}
-            enablePan={true}
-            enableZoom={true}
-            minDistance={1}
-            maxDistance={30}
+          <SceneLighting config={config} />
+
+          {config.customEnvironment && (
+            <Environment files={config.customEnvironment} background={true} />
+          )}
+
+          {config.proceduralModel === 'burj-khalifa' ? (
+            <BurjKhalifa scale={config.scale ?? 1} />
+          ) : (
+            <Model url={config.file} scale={config.scale} />
+          )}
+
+          <ContactShadows
+            position={[0, -0.2, 0]}
+            opacity={0.4}
+            scale={20}
+            blur={2}
+            far={12}
+            color="#000000"
           />
+
+          <DragOrbitCamera radius={12} height={5} target={[0, 3, 0]} />
         </Suspense>
       </Canvas>
     </div>

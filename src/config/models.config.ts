@@ -4,8 +4,8 @@ export interface ModelConfig {
   file: string
   thumbnail?: string
   environment?: 'studio' | 'city' | 'sunset' | 'warehouse' | 'forest' | 'apartment' | 'dawn' | 'night' | 'lobby'
-  customEnvironment?: string  // path to .hdr file in public/ folder (e.g. "/environments/meadow.hdr")
-  showEnvironmentBackground?: boolean  // true = show HDR as visible sky, false = only for reflections
+  customEnvironment?: string
+  showEnvironmentBackground?: boolean
   cameraPosition?: [number, number, number]
   autoRotate?: boolean
   rotationSpeed?: number
@@ -14,6 +14,7 @@ export interface ModelConfig {
   description?: string
   sunIntensity?: number
   sunPosition?: 'dawn-east' | 'morning' | 'noon' | 'afternoon' | 'dusk-west' | 'golden-hour'
+  proceduralModel?: 'burj-khalifa'
 }
 
 export const SUN_POSITIONS: Record<string, { position: [number, number, number]; label: string; color: string }> = {
@@ -27,19 +28,37 @@ export const SUN_POSITIONS: Record<string, { position: [number, number, number];
 
 const modelsConfig: ModelConfig[] = [
   {
+    id: 'burj-khalifa',
+    name: 'Burj Khalifa',
+    file: '',
+    proceduralModel: 'burj-khalifa',
+    environment: 'city',
+    customEnvironment: '/environments/city.hdr',
+    showEnvironmentBackground: true,
+    cameraPosition: [8, 6, 12],
+    autoRotate: true,
+    rotationSpeed: 0.8,
+    scale: 0.8,
+    backgroundColor: '#1a1a2e',
+    sunIntensity: 2,
+    sunPosition: 'golden-hour',
+    description: 'Burj Khalifa tower with urban city skyline. Rotate to see all sides!'
+  },
+  {
     id: 'demo-chair',
     name: 'Sheen Chair',
     file: '/models/shoe.glb',
-    environment: 'forest',
-    customEnvironment: '/environments/meadow.hdr',
+    environment: 'city',
+    customEnvironment: '/environments/city.hdr',
     showEnvironmentBackground: true,
     cameraPosition: [3, 2, 5],
     autoRotate: true,
     rotationSpeed: 1,
     scale: 1,
-    backgroundColor: '#87ceeb',
+    backgroundColor: '#1a1a2e',
     sunIntensity: 1.5,
-    description: 'A 3D chair with a real HDR meadow environment. Try toggling the background!'
+    sunPosition: 'afternoon',
+    description: 'A 3D chair in an urban city environment with skyline horizon.'
   }
 ]
 
